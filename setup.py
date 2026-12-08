@@ -33,5 +33,5 @@ setup(
             "selenium>=4.6.0",
         ],
     },
-    python_requires=">=3.9",
+    python_requires=">=3.10",
 )
