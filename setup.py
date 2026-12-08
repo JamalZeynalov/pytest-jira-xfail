@@ -5,7 +5,7 @@ with open("README.md", "r") as fh:
 
 setup(
     name="pytest-jira-xfail",
-    version="1.4.2",
+    version="1.5.0",
     author="Jamal Zeinalov",
     author_email="jamal.zeynalov@gmail.com",
     description="Plugin skips (xfail) tests if unresolved Jira issue(s) linked",
@@ -20,21 +20,18 @@ setup(
     ],
     install_requires=[
         "pytest>=7.2.0",
-        "requests>=2.28.1",
-        "setuptools>=65.5.1",
         "jira>=3.4.1",
         "singleton-decorator>=1.0.0",
         "allure-pytest>=2.11.1",
-        "selenium>=4.6.0",
-        "pytest-playwright>=0.3.3",
-        "playwright>=1.43.0",
     ],
     extras_require={
         # Dependencies required only to run the test suite (the pytest-check
         # soft-assertion regression tests, see tests/test_pytest_check_*.py).
         "test": [
             "pytest-check>=2.8.0",
+            # exceptions given by name only are also looked up in Selenium
+            "selenium>=4.6.0",
         ],
     },
-    python_requires=">=3.9",
+    python_requires=">=3.10",
 )

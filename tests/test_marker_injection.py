@@ -35,7 +35,10 @@ class _FakeItem:
         self.own_markers = list(markers)
         self.added_markers = []
         self.session = SimpleNamespace(
-            config=SimpleNamespace(pluginmanager=_FakePluginManager())
+            config=SimpleNamespace(
+                pluginmanager=_FakePluginManager(),
+                addinivalue_line=lambda name, line: None,
+            )
         )
 
     def add_marker(self, marker):

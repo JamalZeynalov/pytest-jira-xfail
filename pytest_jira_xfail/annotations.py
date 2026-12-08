@@ -36,12 +36,15 @@ def bug(
         matching. Has no effect when ``error_contains`` is None.
     """
     # Equivalent to allure.label("bug", issue_key, raises.__name__) but with extra
-    # "run", "error_contains" and "case_sensitive" kwargs that the plugin reads.
-    # Allure ignores unknown kwargs, so its reporting is unaffected.
+    # "raises", "run", "error_contains" and "case_sensitive" kwargs that the plugin
+    # reads. Allure ignores unknown kwargs, so its reporting is unaffected.
+    # The class itself is kept in "raises": its name alone is ambiguous
+    # (built-in TimeoutError vs Playwright's) or unknown (project exceptions).
     return pytest.mark.allure_label(
         issue_key,
         raises.__name__,
         label_type="bug",
+        raises=raises,
         run=run,
         error_contains=error_contains,
         case_sensitive=case_sensitive,
