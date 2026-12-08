@@ -1,10 +1,9 @@
+import builtins
+import importlib
 from typing import List
 
 import pytest
-from _pytest.mark import Mark
 from jira import JIRA
-from requests import *
-from selenium.common.exceptions import *
 from singleton_decorator import singleton
 
 from pytest_jira_xfail.xfail_plugin import (
@@ -12,10 +11,14 @@ from pytest_jira_xfail.xfail_plugin import (
     register_error_contains_plugin,
 )
 
-try:
-    from playwright._impl._api_types import *
-except ImportError:
-    from playwright.sync_api import *
+# Where to look for an exception given by name only (a marker written by hand or by
+# an older version of the plugin). Built-ins first, so "TimeoutError" and
+# "ConnectionError" mean the built-in classes. Libraries are optional.
+_EXCEPTION_MODULES = (
+    "selenium.common.exceptions",
+    "playwright.sync_api",
+    "requests.exceptions",
+)
 
 
 @singleton
@@ -40,6 +43,7 @@ class PytestJiraHelper:
         self.__custom_resolved_statuses = resolved_statuses
         self.parsed_issues: set = set()
         self.open_issues: set = set()
+        self.__jira_client = None
 
     @property
     def _resolved_statuses(self):
@@ -51,19 +55,17 @@ class PytestJiraHelper:
 
     @property
     def _client(self):
-        user = self.__jira_username
-        apikey = self.__jira_api_token
-        options = {"server": self.__jira_url}
-        return JIRA(options, basic_auth=(user, apikey))
+        # One client per session: creating it also requests the server info.
+        if self.__jira_client is None:
+            self.__jira_client = JIRA(
+                {"server": self.__jira_url},
+                basic_auth=(self.__jira_username, self.__jira_api_token),
+            )
+        return self.__jira_client
 
     def __is_issue_resolved(self, issue_key: str) -> bool:
-        if issue_key in self.open_issues:
-            return True
-
         status = self._client.issue(issue_key).fields.status.name
-        if status in self._resolved_statuses:
-            return True
-        return False
+        return status in self._resolved_statuses
 
     def __process_issue(self, issue_key: str):
         if issue_key not in self.parsed_issues:
@@ -125,6 +127,10 @@ class PytestJiraHelper:
                 # own runtime refiner via real ``isinstance`` checks.
                 mark = pytest.mark.xfail(reason=xfail_message, run=run)
                 item.add_marker(mark)
+                # Registered first, so runs with --strict-markers don't fail on it.
+                item.session.config.addinivalue_line(
+                    "markers", "issue: the test is linked to an open Jira issue"
+                )
                 item.add_marker(pytest.mark.issue)
 
                 # Always enforce the expected exception type(s) (and any
@@ -167,7 +173,7 @@ def _add_allure_issue_labels(item):
     issues_keys = [x.args[0] for x in issues_labels]
     for issue_key in issues_keys:
         item.own_markers.append(
-            Mark(name="allure_label", args=(issue_key,), kwargs={"label_type": "issue"})
+            pytest.mark.allure_label(issue_key, label_type="issue").mark
         )
 
     return issues_keys
@@ -191,8 +197,28 @@ def _get_bug_matchers(item):
     """
     matchers = []
     for mark in _get_bug_markers(item):
-        exc_type = eval(mark.args[1])
+        exc_type = mark.kwargs.get("raises")
+        if not (isinstance(exc_type, type) and issubclass(exc_type, BaseException)):
+            exc_type = _exception_by_name(mark.args[1], mark.args[0])
         substrings = _normalize_error_contains(mark.kwargs.get("error_contains"))
         case_sensitive = mark.kwargs.get("case_sensitive", True)
         matchers.append((exc_type, substrings, case_sensitive))
     return matchers
+
+
+def _exception_by_name(name: str, issue_key: str) -> type:
+    """Find an exception class by its name: built-ins first, then optional libraries."""
+    candidates = [builtins]
+    for module_name in _EXCEPTION_MODULES:
+        try:
+            candidates.append(importlib.import_module(module_name))
+        except ImportError:
+            continue
+    for module in candidates:
+        found = getattr(module, name, None)
+        if isinstance(found, type) and issubclass(found, BaseException):
+            return found
+    raise ValueError(
+        f'Unknown exception "{name}" in the bug marker of {issue_key}. '
+        f'Pass the class itself: @bug("{issue_key}", raises={name})'
+    )

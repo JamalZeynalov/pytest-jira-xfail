@@ -51,6 +51,19 @@ def test_multiple_exceptions():
     assert db_records[0][0] == 'active'
 ```
 
+Any exception class works for `raises`: built-in ones, your project's own exceptions and
+those of Selenium, Playwright, requests or any other library. A subclass of the expected error
+matches too (`raises=OSError` also covers `ConnectionError`).
+
+```python
+from myapp.errors import PaymentDeclined
+
+
+@bug("MP-125", raises=PaymentDeclined)
+def test_pay_with_saved_card():
+    ...
+```
+
 ### Skip the test entirely (never run it)
 
 By default a test linked to an open bug is still executed and reported as `XFAIL`
